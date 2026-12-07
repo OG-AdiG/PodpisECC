@@ -1,4 +1,5 @@
 #include "benchmark.hpp"
+#include "custom_ecc.hpp"
 #include "hash.hpp"
 #include "keys.hpp"
 #include "signature.hpp"
@@ -299,6 +300,91 @@ int main(int argc, char** argv) {
             }
             const auto result = ecc::run_ecc_vs_rsa_benchmark(rounds);
             res.set_content(ecc::benchmark_to_json(result), "application/json; charset=utf-8");
+        } catch (const std::exception& ex) {
+            res.status = 400;
+            res.set_content(json_error(ex.what()), "application/json; charset=utf-8");
+        }
+    });
+
+    // --- Wlasne ECC — szyfrowanie z wizualizacja krzywej ---
+    svr.Get("/api/custom/curves", [](const httplib::Request&, httplib::Response& res) {
+        try {
+            res.set_content(custom_ecc::curves_list_json(), "application/json; charset=utf-8");
+        } catch (const std::exception& ex) {
+            res.status = 400;
+            res.set_content(json_error(ex.what()), "application/json; charset=utf-8");
+        }
+    });
+
+    svr.Get("/api/custom/curve", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const std::string id = req.has_param("id") ? req.get_param_value("id") : "toy97";
+            const auto curve = custom_ecc::get_curve(id);
+            res.set_content(custom_ecc::curve_info_json(curve), "application/json; charset=utf-8");
+        } catch (const std::exception& ex) {
+            res.status = 400;
+            res.set_content(json_error(ex.what()), "application/json; charset=utf-8");
+        }
+    });
+
+    svr.Post("/api/custom/generate-keys", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto curve = custom_ecc::get_curve(form_get(req, "curve_id"));
+            const auto kp = custom_ecc::generate_keypair(curve);
+            res.set_content(custom_ecc::keypair_json(kp, curve), "application/json; charset=utf-8");
+        } catch (const std::exception& ex) {
+            res.status = 400;
+            res.set_content(json_error(ex.what()), "application/json; charset=utf-8");
+        }
+    });
+
+    svr.Post("/api/custom/encrypt", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const std::string message = form_get(req, "message");
+            const std::string qx = form_get(req, "pub_x");
+            const std::string qy = form_get(req, "pub_y");
+            if (message.empty()) {
+                throw std::runtime_error("Brak wiadomosci do zaszyfrowania");
+            }
+            if (qx.empty() || qy.empty()) {
+                throw std::runtime_error("Brak klucza publicznego odbiorcy (pub_x, pub_y)");
+            }
+            const auto curve = custom_ecc::get_curve(form_get(req, "curve_id"));
+            custom_ecc::Point Q{false, std::stoll(qx), std::stoll(qy)};
+            const auto enc = custom_ecc::encrypt(message, Q, curve);
+            res.set_content(custom_ecc::encrypt_result_json(enc, curve),
+                            "application/json; charset=utf-8");
+        } catch (const std::exception& ex) {
+            res.status = 400;
+            res.set_content(json_error(ex.what()), "application/json; charset=utf-8");
+        }
+    });
+
+    svr.Post("/api/custom/decrypt", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const std::string c1x = form_get(req, "c1_x");
+            const std::string c1y = form_get(req, "c1_y");
+            std::string ct = form_get(req, "ciphertext");
+            if (ct.empty()) {
+                ct = form_get(req, "ciphertext_hex");
+            }
+            const std::string d = form_get(req, "private_key");
+            if (c1x.empty() || c1y.empty()) {
+                throw std::runtime_error("Brak punktu C1 (c1_x, c1_y)");
+            }
+            if (ct.empty()) {
+                throw std::runtime_error("Brak szyfrogramu");
+            }
+            if (d.empty()) {
+                throw std::runtime_error("Brak klucza prywatnego");
+            }
+            const auto curve = custom_ecc::get_curve(form_get(req, "curve_id"));
+            custom_ecc::Point C1{false, std::stoll(c1x), std::stoll(c1y)};
+            const auto dec = custom_ecc::decrypt(C1, ct, std::stoll(d), curve);
+            // ok=false tez zwracamy 200 z polem error — UI pokaze negatywny test
+            res.status = dec.ok ? 200 : 400;
+            res.set_content(custom_ecc::decrypt_result_json(dec, curve),
+                            "application/json; charset=utf-8");
         } catch (const std::exception& ex) {
             res.status = 400;
             res.set_content(json_error(ex.what()), "application/json; charset=utf-8");

@@ -14,114 +14,216 @@
   <div class="page">
     <header class="hero">
       <p class="brand">PodpisECC</p>
-      <h1>Podpis cyfrowy na krzywych eliptycznych</h1>
-      <p class="lede">ECDSA · secp256r1 · SHA-256 · OpenSSL · lokalny serwer web</p>
+      <h1>Podpis cyfrowy i własne ECC</h1>
+      <p class="lede">Karta 1: podpis dokumentu · Karta 2: własne szyfrowanie na krzywej eliptycznej</p>
     </header>
 
-    <aside class="history-panel">
-      <div class="history-head">
-        <h2>Historia sesji</h2>
-        <button type="button" id="btn-clear-history" class="linkish">Wyczyść</button>
-      </div>
-      <p class="hint">Bez zapisu kluczy prywatnych — tylko zdarzenia z tej sesji przeglądarki.</p>
-      <ul id="history-list" class="history-list"></ul>
-    </aside>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="openssl" role="tab" aria-selected="true">Podpis ECDSA</button>
+      <button type="button" class="tab" data-tab="custom" role="tab" aria-selected="false">Własne szyfrowanie ECC</button>
+    </nav>
 
-    <main class="ops">
-      <section class="op" id="keys">
-        <h2>1. Generuj klucze</h2>
-        <p>Para ECDSA (NIST P-256). Opcjonalnie zaszyfruj klucz prywatny hasłem (AES-256-CBC w PEM).</p>
-        <div class="form">
-          <label>Hasło (opcjonalne)
-            <input type="password" id="gen-pass" autocomplete="new-password" placeholder="min. 6 znaków" />
-          </label>
-          <label>Powtórz hasło
-            <input type="password" id="gen-pass2" autocomplete="new-password" />
-          </label>
-          <button type="button" id="btn-generate" class="primary">Generuj parę kluczy</button>
+    <!-- ========== KARTA 1: OpenSSL (bez zmian funkcjonalnych) ========== -->
+    <div id="panel-openssl" class="tab-panel active">
+      <aside class="history-panel">
+        <div class="history-head">
+          <h2>Historia sesji</h2>
+          <button type="button" id="btn-clear-history" class="linkish">Wyczyść</button>
         </div>
-        <div id="keys-result" class="result hidden"></div>
+        <p class="hint">Bez zapisu kluczy prywatnych — tylko zdarzenia z tej sesji przeglądarki.</p>
+        <ul id="history-list" class="history-list"></ul>
+      </aside>
+
+      <main class="ops">
+        <section class="op" id="keys">
+          <h2>1. Generuj klucze</h2>
+          <p>Para ECDSA (NIST P-256). Opcjonalnie zaszyfruj klucz prywatny hasłem (AES-256-CBC w PEM).</p>
+          <div class="form">
+            <label>Hasło (opcjonalne)
+              <input type="password" id="gen-pass" autocomplete="new-password" placeholder="min. 6 znaków" />
+            </label>
+            <label>Powtórz hasło
+              <input type="password" id="gen-pass2" autocomplete="new-password" />
+            </label>
+            <button type="button" id="btn-generate" class="primary">Generuj parę kluczy</button>
+          </div>
+          <div id="keys-result" class="result hidden"></div>
+        </section>
+
+        <section class="op" id="sign">
+          <h2>2. Podpisz dokument</h2>
+          <p>Przeciągnij pliki lub wybierz je. Przed podpisem możesz podejrzeć SHA-256.</p>
+          <form id="form-sign" class="form">
+            <div class="drop" data-input="sign-doc" tabindex="0">
+              <input type="file" id="sign-doc" name="document" required hidden />
+              <span class="drop-label">Dokument — upuść tutaj lub kliknij</span>
+              <span class="drop-file" data-for="sign-doc"></span>
+            </div>
+            <div class="drop" data-input="sign-key" tabindex="0">
+              <input type="file" id="sign-key" name="private_key" accept=".pem,.key,text/plain" required hidden />
+              <span class="drop-label">Klucz prywatny (.pem) — upuść lub kliknij</span>
+              <span class="drop-file" data-for="sign-key"></span>
+            </div>
+            <label>Hasło do klucza (jeśli zaszyfrowany)
+              <input type="password" name="passphrase" id="sign-pass" autocomplete="current-password" />
+            </label>
+            <div class="btn-row">
+              <button type="button" id="btn-preview-hash" class="secondary">Podgląd SHA-256</button>
+              <button type="submit" class="primary">Podpisz i pobierz .sig</button>
+            </div>
+          </form>
+          <div id="sign-preview" class="result hidden"></div>
+          <div id="sign-result" class="result hidden"></div>
+        </section>
+
+        <section class="op" id="verify">
+          <h2>3. Zweryfikuj podpis</h2>
+          <form id="form-verify" class="form">
+            <div class="drop" data-input="ver-doc" tabindex="0">
+              <input type="file" id="ver-doc" name="document" required hidden />
+              <span class="drop-label">Dokument — upuść lub kliknij</span>
+              <span class="drop-file" data-for="ver-doc"></span>
+            </div>
+            <div class="drop" data-input="ver-key" tabindex="0">
+              <input type="file" id="ver-key" name="public_key" accept=".pem,.key,.pub,text/plain" required hidden />
+              <span class="drop-label">Klucz publiczny (.pem)</span>
+              <span class="drop-file" data-for="ver-key"></span>
+            </div>
+            <div class="drop" data-input="ver-sig" tabindex="0">
+              <input type="file" id="ver-sig" name="signature" accept=".sig,.bin,.der,application/octet-stream" required hidden />
+              <span class="drop-label">Podpis (.sig)</span>
+              <span class="drop-file" data-for="ver-sig"></span>
+            </div>
+            <button type="submit" class="primary">Weryfikuj</button>
+          </form>
+          <div id="verify-result" class="result hidden"></div>
+        </section>
+
+        <section class="op" id="hash">
+          <h2>Skrót SHA-256</h2>
+          <form id="form-hash" class="form">
+            <div class="drop" data-input="hash-doc" tabindex="0">
+              <input type="file" id="hash-doc" name="document" required hidden />
+              <span class="drop-label">Dokument — upuść lub kliknij</span>
+              <span class="drop-file" data-for="hash-doc"></span>
+            </div>
+            <button type="submit" class="secondary">Oblicz skrót</button>
+          </form>
+          <div id="hash-result" class="result hidden"></div>
+        </section>
+
+        <section class="op" id="bench">
+          <h2>Wydajność: ECC vs RSA-3072</h2>
+          <p>Pomiar średniego czasu generowania kluczy, podpisu i weryfikacji (SHA-256).</p>
+          <div class="form">
+            <label>Liczba rund
+              <input type="number" id="bench-rounds" min="1" max="10" value="3" />
+            </label>
+            <button type="button" id="btn-bench" class="secondary">Uruchom pomiar</button>
+          </div>
+          <div id="bench-result" class="result hidden"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ========== KARTA 2: własne ECC ========== -->
+    <div id="panel-custom" class="tab-panel">
+      <section class="op">
+        <h2>Własne szyfrowanie na krzywej eliptycznej</h2>
+        <ol class="howto">
+          <li>Wybierz krzywą i wygeneruj klucze <strong>Alicji</strong> oraz <strong>Boba</strong>.</li>
+          <li>Alicja szyfruje tekst <strong>kluczem publicznym Boba</strong>.</li>
+          <li>Na obrazku widać kroki: G → C1=kG → S=kQ.</li>
+          <li>Odszyfrowuje tylko Bob swoim <strong>d</strong> (cudzy klucz = błąd).</li>
+        </ol>
+        <p class="hint">Wersja edukacyjna — do pokazania idei, nie do prawdziwych tajemnic.</p>
       </section>
 
-      <section class="op" id="sign">
-        <h2>2. Podpisz dokument</h2>
-        <p>Przeciągnij pliki lub wybierz je. Przed podpisem możesz podejrzeć SHA-256.</p>
-        <form id="form-sign" class="form">
-          <div class="drop" data-input="sign-doc" tabindex="0">
-            <input type="file" id="sign-doc" name="document" required hidden />
-            <span class="drop-label">Dokument — upuść tutaj lub kliknij</span>
-            <span class="drop-file" data-for="sign-doc"></span>
-          </div>
-          <div class="drop" data-input="sign-key" tabindex="0">
-            <input type="file" id="sign-key" name="private_key" accept=".pem,.key,text/plain" required hidden />
-            <span class="drop-label">Klucz prywatny (.pem) — upuść lub kliknij</span>
-            <span class="drop-file" data-for="sign-key"></span>
-          </div>
-          <label>Hasło do klucza (jeśli zaszyfrowany)
-            <input type="password" name="passphrase" id="sign-pass" autocomplete="current-password" />
+      <section class="op">
+        <h2>Parametry krzywej</h2>
+        <div class="form row-form">
+          <label>Krzywa
+            <select id="custom-curve-id">
+              <option value="toy97">Toy-97 — wizualizacja (mod 97)</option>
+              <option value="toy83">Toy-83 — wizualizacja (mod 83)</option>
+              <option value="toy251">Toy-251 — większa krzywa (mod 251)</option>
+            </select>
           </label>
+        </div>
+        <div id="curve-params" class="params-table result"></div>
+      </section>
+
+      <section class="op curve-panel">
+        <div class="curve-head">
+          <h2>Obraz krzywej eliptycznej</h2>
           <div class="btn-row">
-            <button type="button" id="btn-preview-hash" class="secondary">Podgląd SHA-256</button>
-            <button type="submit" class="primary">Podpisz i pobierz .sig</button>
+            <button type="button" id="btn-anim-steps" class="secondary">Animuj kroki</button>
+            <button type="button" id="btn-save-curve" class="secondary">Pobierz PNG</button>
           </div>
-        </form>
-        <div id="sign-preview" class="result hidden"></div>
-        <div id="sign-result" class="result hidden"></div>
-      </section>
-
-      <section class="op" id="verify">
-        <h2>3. Zweryfikuj podpis</h2>
-        <form id="form-verify" class="form">
-          <div class="drop" data-input="ver-doc" tabindex="0">
-            <input type="file" id="ver-doc" name="document" required hidden />
-            <span class="drop-label">Dokument — upuść lub kliknij</span>
-            <span class="drop-file" data-for="ver-doc"></span>
-          </div>
-          <div class="drop" data-input="ver-key" tabindex="0">
-            <input type="file" id="ver-key" name="public_key" accept=".pem,.key,.pub,text/plain" required hidden />
-            <span class="drop-label">Klucz publiczny (.pem)</span>
-            <span class="drop-file" data-for="ver-key"></span>
-          </div>
-          <div class="drop" data-input="ver-sig" tabindex="0">
-            <input type="file" id="ver-sig" name="signature" accept=".sig,.bin,.der,application/octet-stream" required hidden />
-            <span class="drop-label">Podpis (.sig)</span>
-            <span class="drop-file" data-for="ver-sig"></span>
-          </div>
-          <button type="submit" class="primary">Weryfikuj</button>
-        </form>
-        <div id="verify-result" class="result hidden"></div>
-      </section>
-
-      <section class="op" id="hash">
-        <h2>Skrót SHA-256</h2>
-        <form id="form-hash" class="form">
-          <div class="drop" data-input="hash-doc" tabindex="0">
-            <input type="file" id="hash-doc" name="document" required hidden />
-            <span class="drop-label">Dokument — upuść lub kliknij</span>
-            <span class="drop-file" data-for="hash-doc"></span>
-          </div>
-          <button type="submit" class="secondary">Oblicz skrót</button>
-        </form>
-        <div id="hash-result" class="result hidden"></div>
-      </section>
-
-      <section class="op" id="bench">
-        <h2>Wydajność: ECC vs RSA-3072</h2>
-        <p>Pomiar średniego czasu generowania kluczy, podpisu i weryfikacji (SHA-256).</p>
-        <div class="form">
-          <label>Liczba rund
-            <input type="number" id="bench-rounds" min="1" max="10" value="3" />
-          </label>
-          <button type="button" id="btn-bench" class="secondary">Uruchom pomiar</button>
         </div>
-        <div id="bench-result" class="result hidden"></div>
+        <canvas id="curve-canvas" width="720" height="420" aria-label="Wykres krzywej eliptycznej"></canvas>
+        <div id="curve-legend" class="curve-legend"></div>
+        <div id="anim-status" class="curve-legend"></div>
       </section>
-    </main>
+
+      <section class="op">
+        <h2>1. Alicja i Bob — pary kluczy</h2>
+        <div class="btn-row">
+          <button type="button" id="btn-keys-alice" class="primary">Generuj klucze Alicji</button>
+          <button type="button" id="btn-keys-bob" class="primary">Generuj klucze Boba</button>
+        </div>
+        <div id="custom-keys-result" class="result hidden"></div>
+      </section>
+
+      <section class="op">
+        <h2>2. Alicja szyfruje do Boba</h2>
+        <div class="form">
+          <label>Wiadomość
+            <input type="text" id="custom-message" maxlength="200" placeholder="np. hej Bob" />
+          </label>
+          <button type="button" id="btn-custom-encrypt" class="primary">Szyfruj publicznym Boba</button>
+        </div>
+        <div id="custom-encrypt-result" class="result hidden"></div>
+      </section>
+
+      <section class="op">
+        <h2>3. Odszyfrowanie</h2>
+        <p>Poprawnie działa klucz <strong>Boba</strong>. Test negatywny: klucz Alicji albo popsute dane.</p>
+        <div class="btn-row">
+          <button type="button" id="btn-decrypt-bob" class="primary">Odszyfruj jako Bob</button>
+          <button type="button" id="btn-decrypt-alice" class="secondary">Odszyfruj jako Alicja</button>
+          <button type="button" id="btn-decrypt-bad-c1" class="secondary">Zepsuty C1</button>
+          <button type="button" id="btn-decrypt-bad-ct" class="secondary">Zepsuty szyfrogram</button>
+        </div>
+        <div id="custom-decrypt-result" class="result hidden"></div>
+      </section>
+
+      <section class="op">
+        <h2>4. Eksport / import JSON</h2>
+        <div class="btn-row">
+          <button type="button" id="btn-export-json" class="secondary">Eksportuj sesję</button>
+          <button type="button" id="btn-import-json" class="secondary">Importuj z pola</button>
+        </div>
+        <label>JSON sesji
+          <textarea id="custom-session-json" rows="6" placeholder="Tu wklej lub zobacz wyeksportowaną sesję..."></textarea>
+        </label>
+      </section>
+
+      <section class="op">
+        <div class="history-head">
+          <h2>Historia własnego ECC</h2>
+          <button type="button" id="btn-clear-custom-history" class="linkish">Wyczyść</button>
+        </div>
+        <ul id="custom-history" class="history-list"></ul>
+      </section>
+    </div>
 
     <footer>
-      <p>Projekt akademicki — C++ · OpenSSL · limit dokumentu 32&nbsp;MiB · klucz prywatny nie jest przechowywany na serwerze</p>
+      <p>Projekt akademicki — podpis cyfrowy oraz własne szyfrowanie na krzywej eliptycznej</p>
     </footer>
   </div>
+  <script src="/static/curve.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/custom.js"></script>
 </body>
 </html>

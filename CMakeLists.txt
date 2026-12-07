@@ -27,6 +27,7 @@ add_executable(podpis_ecc
     src/hash.cpp
     src/signature.cpp
     src/benchmark.cpp
+    src/custom_ecc.cpp
     src/utils.cpp
 )
 

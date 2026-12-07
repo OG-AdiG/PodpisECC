@@ -33,6 +33,7 @@ function notify(message, type = "info", title) {
   }, ttl);
   return el;
 }
+window.notify = notify;
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
