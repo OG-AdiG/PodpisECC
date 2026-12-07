@@ -297,12 +297,105 @@
     }
   });
 
-  async function decryptWith(d, label, c1Override, ctOverride) {
+  function fmtPoint(p) {
+    if (!p || p.infinity) return "∞";
+    return `(${p.x}, ${p.y})`;
+  }
+
+  function shortHex(h, n = 28) {
+    const s = String(h || "");
+    return s.length <= n ? s : s.slice(0, n) + "…";
+  }
+
+  function decryptToast(kind, ok, ctx) {
+    const {
+      d,
+      usedC1,
+      expectedC1,
+      usedCt,
+      expectedCt,
+      plaintext,
+      error,
+      aliceD,
+      bobD,
+    } = ctx;
+
+    if (kind === "bob") {
+      if (ok) {
+        return {
+          title: "Odszyfrowanie — Bob",
+          type: "ok",
+          message:
+            `d Boba = ${d}\n` +
+            `C1 = ${fmtPoint(usedC1)}\n` +
+            `tekst = "${plaintext}"`,
+        };
+      }
+      return {
+        title: "Odszyfrowanie — Bob",
+        type: "bad",
+        message:
+          `d Boba = ${d}\n` +
+          `C1 = ${fmtPoint(usedC1)}\n` +
+          `szyfrogram = ${shortHex(usedCt)}\n` +
+          (error || "Nie udało się odszyfrować"),
+      };
+    }
+
+    if (kind === "alice") {
+      return {
+        title: "Odszyfrowanie — Alicja",
+        type: ok ? "ok" : "bad",
+        message:
+          `d podano (Alicja) = ${aliceD ?? d}\n` +
+          `d oczekiwano (Bob) = ${bobD ?? "?"}\n` +
+          `C1 = ${fmtPoint(usedC1)}\n` +
+          `szyfrogram = ${shortHex(usedCt)}` +
+          (ok ? `\ntekst = "${plaintext}"` : `\n${error || "zły klucz — FAIL"}`),
+      };
+    }
+
+    if (kind === "bad-c1") {
+      return {
+        title: "Zepsuty C1",
+        type: ok ? "ok" : "bad",
+        message:
+          `C1 podano = ${fmtPoint(usedC1)}\n` +
+          `C1 oczekiwano = ${fmtPoint(expectedC1)}\n` +
+          `d Boba = ${d}\n` +
+          (ok ? `tekst = "${plaintext}"` : error || "C1 nie pasuje — FAIL"),
+      };
+    }
+
+    if (kind === "bad-ct") {
+      return {
+        title: "Zepsuty szyfrogram",
+        type: ok ? "ok" : "bad",
+        message:
+          `szyfrogram podano = ${shortHex(usedCt)}\n` +
+          `szyfrogram oczekiwano = ${shortHex(expectedCt)}\n` +
+          `C1 = ${fmtPoint(usedC1)}\n` +
+          `d Boba = ${d}\n` +
+          (ok ? `tekst = "${plaintext}"` : error || "szyfrogram nie pasuje — FAIL"),
+      };
+    }
+
+    return {
+      title: "Odszyfrowanie",
+      type: ok ? "ok" : "bad",
+      message: ok ? `tekst = "${plaintext}"` : error || "FAIL",
+    };
+  }
+
+  async function decryptWith(d, label, opts = {}) {
     const box = $("custom-decrypt-result");
+    const kind = opts.kind || "generic";
     try {
       if (!state.lastEncrypt) throw new Error("Najpierw zaszyfruj wiadomosc");
-      const C1 = c1Override || state.lastEncrypt.C1;
-      const ct = ctOverride != null ? ctOverride : state.lastEncrypt.ciphertext;
+      const expectedC1 = state.lastEncrypt.C1;
+      const expectedCt = state.lastEncrypt.ciphertext;
+      const C1 = opts.c1 || expectedC1;
+      const ct = opts.ciphertext != null ? opts.ciphertext : expectedCt;
       const fd = new FormData();
       fd.append("c1_x", String(C1.x));
       fd.append("c1_y", String(C1.y));
@@ -311,14 +404,39 @@
       fd.append("curve_id", currentCurveId());
       const res = await fetch("/api/custom/decrypt", { method: "POST", body: fd });
       const data = await readJson(res);
+      const ctx = {
+        d,
+        usedC1: C1,
+        expectedC1,
+        usedCt: ct,
+        expectedCt,
+        plaintext: data.plaintext,
+        error: data.error || data.message,
+        aliceD: state.alice?.private_key,
+        bobD: state.bob?.private_key,
+      };
+      const toast = decryptToast(kind, !(!res.ok || data.ok === false), ctx);
+
       if (!res.ok || data.ok === false) {
         const msg = data.error || data.message || "Nie udalo sie odszyfrowac";
+        let details = "";
+        if (kind === "alice") {
+          details = `<p>d Alicji = <code>${escapeHtml(String(ctx.aliceD ?? d))}</code>, d Boba = <code>${escapeHtml(String(ctx.bobD ?? "?"))}</code></p>`;
+        } else if (kind === "bad-c1") {
+          details =
+            `<p>C1 podano: <code>${escapeHtml(fmtPoint(C1))}</code></p>` +
+            `<p>C1 oczekiwano: <code>${escapeHtml(fmtPoint(expectedC1))}</code></p>`;
+        } else if (kind === "bad-ct") {
+          details =
+            `<p>Szyfrogram podano: <code>${escapeHtml(shortHex(ct, 40))}</code></p>` +
+            `<p>Szyfrogram oczekiwano: <code>${escapeHtml(shortHex(expectedCt, 40))}</code></p>`;
+        }
         show(
           box,
-          `<p><strong>FAIL (${escapeHtml(label)}):</strong> ${escapeHtml(msg)}</p>`,
+          `<p><strong>FAIL (${escapeHtml(label)}):</strong> ${escapeHtml(msg)}</p>${details}`,
           "bad"
         );
-        notify(msg, "bad", "Odszyfrowanie");
+        notify(toast.message, toast.type, toast.title);
         addCustomHistory(`Decrypt ${label} FAIL: ${msg}`);
         if (data.shared_point && !data.shared_point.infinity) {
           drawCurve({
@@ -342,11 +460,12 @@
       show(
         box,
         `<p><strong>OK (${escapeHtml(label)})</strong></p>
+         <p>d = <code>${escapeHtml(String(d))}</code>, C1 = <code>${escapeHtml(fmtPoint(C1))}</code></p>
          <p>Punkt S=(${data.shared_point.x}, ${data.shared_point.y})</p>
          <p>Tekst: <code>${escapeHtml(data.plaintext)}</code></p>`,
         "ok"
       );
-      notify(`Odszyfrowano jako ${label}`, "ok", "Odszyfrowanie");
+      notify(toast.message, toast.type, toast.title);
       addCustomHistory(
         `Decrypt ${label} OK S=(${data.shared_point.x},${data.shared_point.y}) text="${data.plaintext}"`
       );
@@ -362,7 +481,7 @@
       notify("Brak kluczy Boba", "bad");
       return;
     }
-    decryptWith(state.bob.private_key, "Bob");
+    decryptWith(state.bob.private_key, "Bob", { kind: "bob" });
   });
 
   $("btn-decrypt-alice")?.addEventListener("click", () => {
@@ -370,7 +489,7 @@
       notify("Najpierw wygeneruj klucze Alicji (do testu negatywnego)", "warn");
       return;
     }
-    decryptWith(state.alice.private_key, "Alicja");
+    decryptWith(state.alice.private_key, "Alicja", { kind: "alice" });
   });
 
   $("btn-decrypt-bad-c1")?.addEventListener("click", () => {
@@ -382,7 +501,7 @@
       ...state.lastEncrypt.C1,
       x: (state.lastEncrypt.C1.x + 1) % (state.lastEncrypt.curve?.p || 97),
     };
-    decryptWith(state.bob.private_key, "zepsuty C1", bad);
+    decryptWith(state.bob.private_key, "zepsuty C1", { kind: "bad-c1", c1: bad });
   });
 
   $("btn-decrypt-bad-ct")?.addEventListener("click", () => {
@@ -392,7 +511,10 @@
     }
     let bad = state.lastEncrypt.ciphertext || "";
     bad = bad.length >= 2 ? "ff" + bad.slice(2) : "deadbeef";
-    decryptWith(state.bob.private_key, "zepsuty szyfrogram", null, bad);
+    decryptWith(state.bob.private_key, "zepsuty szyfrogram", {
+      kind: "bad-ct",
+      ciphertext: bad,
+    });
   });
 
   $("btn-export-json")?.addEventListener("click", () => {

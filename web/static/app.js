@@ -26,7 +26,7 @@ function notify(message, type = "info", title) {
   el.className = `toast ${type}`;
   el.innerHTML = `<strong>${escapeHtml(title || titles[type] || "Powiadomienie")}</strong>${escapeHtml(message)}`;
   host.appendChild(el);
-  const ttl = type === "bad" ? 6500 : 4500;
+  const ttl = type === "bad" ? 9000 : 5500;
   setTimeout(() => {
     el.classList.add("hiding");
     setTimeout(() => el.remove(), 220);
